@@ -343,6 +343,13 @@ const noteService = {
    */
   async count() {
     return await noteRepository.count();
+  },
+
+  /**
+   * Récupérer toutes les notes avec filtres
+   */
+  async getAll(filter = {}) {
+    return await noteRepository.findAll(filter);
   }
 };
 

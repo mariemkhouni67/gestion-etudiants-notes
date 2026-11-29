@@ -105,6 +105,25 @@ const etudiantService = {
    */
   async findRecent(limit = 5) {
     return await etudiantRepository.findRecent(limit);
+  },
+
+  /**
+   * Obtenir la liste de toutes les classes existantes
+   */
+  async getClasses() {
+    return await etudiantRepository.findClasses();
+  },
+
+  /**
+   * Obtenir les étudiants d'une classe spécifique
+   */
+  async getByClasse(classe) {
+    if (!classe || typeof classe !== 'string' || classe.trim() === '') {
+      const error = new Error('Le nom de la classe est obligatoire');
+      error.status = 400;
+      throw error;
+    }
+    return await etudiantRepository.findByClasse(classe.trim());
   }
 };
 

@@ -140,7 +140,13 @@ async function checkNoteCreationAccess(req, res, next) {
 
   // Si c'est un ENSEIGNANT, vérifier qu'il est affecté à la matière
   if (req.user.role === 'ENSEIGNANT') {
-    const idMatiere = parseInt(req.body.id_matiere || req.params.matiereId);
+    let idMatiere = parseInt(req.body.id_matiere || req.params.matiereId);
+    if (!idMatiere && req.params.id) {
+      const noteRepository = require('../repositories/noteRepository');
+      const existingNote = await noteRepository.findById(req.params.id);
+      if (existingNote) idMatiere = existingNote.id_matiere;
+    }
+
     if (!idMatiere) {
       return res.status(400).json({
         success: false,

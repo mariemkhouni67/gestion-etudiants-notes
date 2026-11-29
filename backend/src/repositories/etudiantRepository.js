@@ -106,6 +106,30 @@ const etudiantRepository = {
   async count() {
     const [rows] = await pool.execute('SELECT COUNT(*) as total FROM etudiants');
     return rows[0].total;
+  },
+
+  /**
+   * Récupérer la liste de toutes les classes distinctes
+   * @returns {Array<string>} Liste des noms de classes
+   */
+  async findClasses() {
+    const [rows] = await pool.execute(
+      'SELECT DISTINCT classe FROM etudiants WHERE classe IS NOT NULL AND classe != "" ORDER BY classe ASC'
+    );
+    return rows.map(r => r.classe);
+  },
+
+  /**
+   * Récupérer les étudiants appartenant à une classe donnée
+   * @param {string} classe - Nom de la classe
+   * @returns {Array} Liste des étudiants de cette classe
+   */
+  async findByClasse(classe) {
+    const [rows] = await pool.execute(
+      'SELECT * FROM etudiants WHERE classe = ? ORDER BY nom ASC, prenom ASC',
+      [classe]
+    );
+    return rows;
   }
 };
 

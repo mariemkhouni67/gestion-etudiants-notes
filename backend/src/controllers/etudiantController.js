@@ -92,6 +92,49 @@ const etudiantController = {
     } catch (error) {
       next(error);
     }
+  },
+
+  /**
+   * GET /api/etudiants/classes
+   * Récupérer la liste de toutes les classes distinctes
+   */
+  async getClasses(req, res, next) {
+    try {
+      const classes = await etudiantService.getClasses();
+      res.json({
+        success: true,
+        data: classes,
+        total: classes.length
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * GET /api/etudiants/classe/:classe
+   * Récupérer uniquement les étudiants appartenant à une classe
+   */
+  async getByClasse(req, res, next) {
+    try {
+      let classe = req.params.classe;
+      if (classe) {
+        try {
+          classe = decodeURIComponent(classe);
+        } catch (_) {
+          // Si déjà décodé ou format brut
+        }
+      }
+      const etudiants = await etudiantService.getByClasse(classe);
+      res.json({
+        success: true,
+        classe,
+        data: etudiants,
+        total: etudiants.length
+      });
+    } catch (error) {
+      next(error);
+    }
   }
 };
 

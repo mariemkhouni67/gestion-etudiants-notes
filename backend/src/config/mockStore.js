@@ -124,6 +124,15 @@ class MockStore {
       const reversed = [...this.etudiants].sort((a, b) => b.id - a.id).slice(0, limit);
       return [reversed];
     }
+    if (q.includes('DISTINCT CLASSE FROM ETUDIANTS')) {
+      const uniqueClasses = [...new Set(this.etudiants.map(e => e.classe).filter(Boolean))].sort();
+      return [uniqueClasses.map(c => ({ classe: c }))];
+    }
+    if (q.includes('FROM ETUDIANTS WHERE CLASSE = ?')) {
+      const classe = params[0];
+      const filtered = this.etudiants.filter(e => e.classe === classe).sort((a, b) => a.nom.localeCompare(b.nom));
+      return [filtered];
+    }
 
     // 2. MATIÈRES
     if (q.startsWith('SELECT * FROM MATIERES ORDER BY')) {
@@ -229,6 +238,27 @@ class MockStore {
         };
       });
       return [recent];
+    }
+    if (q.includes('FROM NOTES N') && q.includes('JOIN ETUDIANTS E') && !q.includes('LIMIT')) {
+      const allNotes = [...this.notes].sort((a, b) => b.id - a.id).map(n => {
+        const e = this.etudiants.find(et => et.id === n.id_etudiant) || {};
+        const m = this.matieres.find(mat => mat.id === n.id_matiere) || {};
+        return {
+          id: n.id,
+          id_etudiant: n.id_etudiant,
+          id_matiere: n.id_matiere,
+          valeur: n.valeur,
+          type: n.type,
+          created_at: new Date(),
+          etudiant_nom: e.nom,
+          etudiant_prenom: e.prenom,
+          etudiant_classe: e.classe,
+          etudiant_email: e.email,
+          matiere_intitule: m.intitule,
+          matiere_coefficient: m.coefficient
+        };
+      });
+      return [allNotes];
     }
     if (q.startsWith('SELECT COUNT(*) AS TOTAL FROM NOTES')) {
       return [[{ total: this.notes.length }]];

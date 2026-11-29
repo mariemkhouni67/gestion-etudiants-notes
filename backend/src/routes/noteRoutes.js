@@ -11,9 +11,15 @@ const express = require('express');
 const router = express.Router();
 const noteController = require('../controllers/noteController');
 const { validerNote } = require('../middleware/validation');
-const { authenticateToken, requireRole, checkNoteCreationAccess } = require('../middleware/auth');
+const { authenticateToken, requireRole, checkNoteCreationAccess, checkEtudiantAccess } = require('../middleware/auth');
 
 router.use(authenticateToken);
+
+// GET /api/notes — Consulter la liste des notes (ADMIN et ENSEIGNANT)
+router.get('/', requireRole('ADMIN', 'ENSEIGNANT'), noteController.getAll);
+
+// GET /api/notes/etudiant/:id — Consulter les notes d'un étudiant (ADMIN, ENSEIGNANT ou l'étudiant lui-même)
+router.get('/etudiant/:id', checkEtudiantAccess, noteController.getNotesByEtudiant);
 
 // POST /api/notes — Enregistrer une note (avec validation et contrôle de matière)
 router.post('/', checkNoteCreationAccess, validerNote, noteController.create);

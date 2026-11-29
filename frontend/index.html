@@ -343,40 +343,63 @@
         <section class="page-section" id="page-etudiants">
           <div class="page-header">
             <div class="page-title-group">
-              <h2>👩‍🎓 Gestion des Étudiants</h2>
-              <p>Consulter, ajouter, modifier ou supprimer des étudiants</p>
+              <h2>👩‍🎓 Gestion des Étudiants par Classe</h2>
+              <p>Sélectionnez une classe pour afficher, ajouter, modifier ou supprimer ses étudiants</p>
             </div>
             <button class="btn btn-primary" id="btnAddEtudiant">
-              ➕ Nouvel étudiant
+              ➕ Ajouter un étudiant
             </button>
           </div>
 
-          <div class="toolbar">
-            <div class="toolbar-left">
-              <div class="search-box">
-                <span class="search-icon">🔍</span>
-                <input type="text" id="searchEtudiant" placeholder="Rechercher par nom, prénom, email, classe...">
+          <!-- Sélecteur de classe dynamique & Barre de recherche -->
+          <div class="card" style="margin-bottom: 1.5rem; background: var(--bg-card); border: 1px solid var(--border);">
+            <div style="display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: flex-end;">
+              <div class="form-group" style="margin-bottom: 0; min-width: 260px; flex: 1;">
+                <label for="filterClasseEtudiant" style="font-weight: 700; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                  <span>🏫</span> Choisir une classe (dynamique) :
+                </label>
+                <select class="filter-select" id="filterClasseEtudiant" style="width: 100%; height: 42px; font-weight: 600;">
+                  <option value="">— Sélectionner une classe —</option>
+                </select>
               </div>
-              <select class="filter-select" id="filterClasseEtudiant">
-                <option value="">Toutes les classes</option>
-              </select>
+
+              <div class="form-group" style="margin-bottom: 0; flex: 1.5; min-width: 260px;">
+                <label for="searchEtudiant" style="font-weight: 700; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                  <span>🔍</span> Rechercher dans la classe sélectionnée :
+                </label>
+                <div class="search-box" style="width: 100%;">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="searchEtudiant" placeholder="Rechercher par nom, prénom ou email..." disabled>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div class="table-container">
+          <!-- En-tête de classe sélectionnée -->
+          <div id="classeInfoBanner" style="display: none; justify-content: space-between; align-items: center; margin-bottom: 1rem; padding: 0.75rem 1.25rem; background: var(--bg-input); border-radius: var(--radius-md); border-left: 4px solid var(--primary);">
+            <div style="font-weight: 700; font-size: 1rem;">
+              Classe active : <span id="currentClasseTitle" style="color: var(--primary-light);">—</span>
+            </div>
+            <div>
+              <span class="badge" id="currentClasseCountBadge" style="background: var(--primary-bg); color: var(--primary-light); font-weight: 700;">0 étudiant(s)</span>
+            </div>
+          </div>
+
+          <!-- Tableau des étudiants de la classe -->
+          <div class="table-container" id="etudiantsTableContainer">
             <table>
               <thead>
                 <tr>
                   <th>ID</th>
                   <th>Nom</th>
                   <th>Prénom</th>
-                  <th>Classe</th>
                   <th>Email</th>
+                  <th>Classe</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody id="etudiantsTableBody">
-                <tr><td colspan="6" class="loading"><div class="spinner"></div> Chargement des étudiants...</td></tr>
+                <tr><td colspan="6"><div class="empty-state"><div class="icon">🏫</div><h3>Veuillez sélectionner une classe</h3><p>Choisissez une classe dans la liste déroulante ci-dessus pour afficher uniquement les étudiants de cette classe.</p></div></td></tr>
               </tbody>
             </table>
           </div>
@@ -428,24 +451,30 @@
         <section class="page-section" id="page-notes">
           <div class="page-header">
             <div class="page-title-group">
-              <h2>📝 Saisie des Notes</h2>
-              <p>Enregistrement des évaluations pour les matières autorisées</p>
+              <h2>📝 Gestion des Notes</h2>
+              <p>Saisie des notes par classe, consultation, modification et suppression persistées dans MySQL</p>
             </div>
           </div>
 
-          <div style="display: grid; grid-template-columns: 1fr 1.5fr; gap: 1.5rem; align-items: start;">
+          <div style="display: grid; grid-template-columns: 1fr 1.6fr; gap: 1.5rem; align-items: start;">
             <!-- Formulaire d'ajout de note -->
             <div class="card">
-              <h3 style="margin-bottom: 1.25rem;">➕ Enregistrer une note</h3>
+              <h3 style="margin-bottom: 1.25rem;">➕ Ajouter une note</h3>
               <form id="formNote">
                 <div class="form-group">
-                  <label for="noteEtudiant">Sélectionner l'étudiant</label>
-                  <select id="noteEtudiant" required>
-                    <option value="">— Choisir un étudiant —</option>
+                  <label for="noteClasse">1. Choisir une classe</label>
+                  <select id="noteClasse" required>
+                    <option value="">— Sélectionner une classe —</option>
                   </select>
                 </div>
                 <div class="form-group">
-                  <label for="noteMatiere">Matière</label>
+                  <label for="noteEtudiant">2. Choisir l'étudiant</label>
+                  <select id="noteEtudiant" required disabled>
+                    <option value="">— Veuillez d'abord choisir une classe —</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="noteMatiere">3. Choisir la matière</label>
                   <select id="noteMatiere" required>
                     <option value="">— Choisir une matière —</option>
                   </select>
@@ -467,30 +496,40 @@
                 </div>
                 <div class="form-actions" style="justify-content: flex-start;">
                   <button type="submit" class="btn btn-success" id="btnSubmitNote">
-                    ✅ Valider et sauvegarder la note
+                    ✅ Ajouter la note
                   </button>
                 </div>
               </form>
               <div class="avertissement">
-                ⚠️ Une note doit être comprise entre 0 et 20. Les pondérations DS (25%), Examen (60%), TP (15%) sont appliquées au calcul de la matière.
+                ⚠️ Note comprise entre 0 et 20. Les pondérations officielles sont : DS 25%, Examen 60%, TP 15%.
               </div>
             </div>
 
-            <!-- Historique récent des notes -->
+            <!-- Tableau de toutes les notes avec modification et suppression -->
             <div class="card">
-              <h3 style="margin-bottom: 1.25rem;">📋 Notes récentes enregistrées</h3>
-              <div class="table-container" style="margin-bottom: 0;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+                <h3 style="margin-bottom: 0;">📋 Notes enregistrées dans MySQL</h3>
+                <div style="display: flex; gap: 0.5rem; align-items: center;">
+                  <select id="filterClasseNotesTable" style="padding: 0.4rem 0.75rem; font-size: 0.85rem; border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border);">
+                    <option value="">Toutes les classes</option>
+                  </select>
+                </div>
+              </div>
+              <div class="table-container" style="margin-bottom: 0; max-height: 520px; overflow-y: auto;">
                 <table>
                   <thead>
                     <tr>
+                      <th>ID</th>
                       <th>Étudiant</th>
+                      <th>Classe</th>
                       <th>Matière</th>
                       <th>Type</th>
                       <th>Note</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody id="tableNotesRecentesBody">
-                    <tr><td colspan="4" class="loading"><div class="spinner"></div> Chargement...</td></tr>
+                    <tr><td colspan="7" class="loading"><div class="spinner"></div> Chargement des notes...</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -753,7 +792,8 @@
         </div>
         <div class="form-group">
           <label for="etudiantClasse">Classe</label>
-          <input type="text" id="etudiantClasse" placeholder="Ex: 2ème Info" required>
+          <input type="text" id="etudiantClasse" list="classesDatalist" placeholder="Ex: 2ème Info" required>
+          <datalist id="classesDatalist"></datalist>
         </div>
         <div class="form-group">
           <label for="etudiantEmail">Email institutionnel</label>
@@ -787,6 +827,45 @@
         <div class="form-actions">
           <button type="button" class="btn btn-ghost" id="cancelMatiere">Annuler</button>
           <button type="submit" class="btn btn-primary" id="submitMatiere">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Modifier Note -->
+  <div class="modal-overlay" id="modalEditNote">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalEditNoteTitle">✏️ Modifier la note</h3>
+        <button class="btn-icon" id="closeModalEditNote" aria-label="Fermer">✕</button>
+      </div>
+      <form id="formEditNote">
+        <input type="hidden" id="editNoteId">
+        <div class="form-group">
+          <label>Étudiant</label>
+          <input type="text" id="editNoteEtudiant" disabled style="opacity: 0.85; background: var(--bg-card);">
+        </div>
+        <div class="form-group">
+          <label>Matière</label>
+          <input type="text" id="editNoteMatiere" disabled style="opacity: 0.85; background: var(--bg-card);">
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="editNoteType">Type d'évaluation</label>
+            <select id="editNoteType" required>
+              <option value="DS">DS (25%)</option>
+              <option value="EXAMEN">Examen (60%)</option>
+              <option value="TP">TP (15%)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="editNoteValeur">Note (/20)</label>
+            <input type="number" id="editNoteValeur" min="0" max="20" step="0.25" placeholder="Ex: 15.50" required>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" id="cancelEditNote">Annuler</button>
+          <button type="submit" class="btn btn-primary" id="submitEditNote">Mettre à jour la note</button>
         </div>
       </form>
     </div>

@@ -152,6 +152,8 @@ const authAPI = {
 // ============================================================
 const etudiantsAPI = {
   getAll: () => apiRequest('/etudiants'),
+  getClasses: () => apiRequest('/etudiants/classes'),
+  getByClasse: (classe) => apiRequest(`/etudiants/classe/${encodeURIComponent(classe)}`),
   getById: (id) => apiRequest(`/etudiants/${id}`),
   create: (data) => apiRequest('/etudiants', {
     method: 'POST',
@@ -189,6 +191,14 @@ const matieresAPI = {
 // API NOTES & MOYENNES (Module 3)
 // ============================================================
 const notesAPI = {
+  getAll: (params = {}) => {
+    const qs = new URLSearchParams();
+    if (params.classe) qs.append('classe', params.classe);
+    if (params.id_matiere) qs.append('id_matiere', params.id_matiere);
+    if (params.id_etudiant) qs.append('id_etudiant', params.id_etudiant);
+    const queryString = qs.toString();
+    return apiRequest(`/notes${queryString ? '?' + queryString : ''}`);
+  },
   create: (data) => apiRequest('/notes', {
     method: 'POST',
     body: JSON.stringify(data)
@@ -201,7 +211,7 @@ const notesAPI = {
   delete: (id) => apiRequest(`/notes/${id}`, {
     method: 'DELETE'
   }),
-  getByEtudiant: (id) => apiRequest(`/etudiants/${id}/notes`),
+  getByEtudiant: (id) => apiRequest(`/notes/etudiant/${id}`),
   getByMatiere: (id) => apiRequest(`/matieres/${id}/notes`),
   getMoyenne: (id) => apiRequest(`/etudiants/${id}/moyenne`)
 };

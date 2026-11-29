@@ -18,6 +18,12 @@ router.use(authenticateToken);
 // GET /api/etudiants — Consultation de la liste (ADMIN et ENSEIGNANT)
 router.get('/', requireRole('ADMIN', 'ENSEIGNANT'), etudiantController.getAll);
 
+// GET /api/etudiants/classes — Obtenir la liste distincte des classes (ADMIN et ENSEIGNANT)
+router.get('/classes', requireRole('ADMIN', 'ENSEIGNANT'), etudiantController.getClasses);
+
+// GET /api/etudiants/classe/:classe — Obtenir les étudiants d'une classe (ADMIN et ENSEIGNANT)
+router.get('/classe/:classe', requireRole('ADMIN', 'ENSEIGNANT'), etudiantController.getByClasse);
+
 // GET /api/etudiants/:id — Consultation d'un étudiant (ADMIN, ENSEIGNANT, ou l'étudiant lui-même)
 router.get('/:id', checkEtudiantAccess, etudiantController.getById);
 

@@ -9,6 +9,42 @@ const noteService = require('../services/noteService');
 const noteController = {
 
   /**
+   * GET /api/notes
+   * Consulter toutes les notes (filtrable par classe, id_matiere, id_etudiant)
+   */
+  async getAll(req, res, next) {
+    try {
+      const filter = {};
+      if (req.query.classe) filter.classe = req.query.classe;
+      if (req.query.id_matiere) filter.id_matiere = parseInt(req.query.id_matiere);
+      if (req.query.id_etudiant) filter.id_etudiant = parseInt(req.query.id_etudiant);
+
+      // Si l'utilisateur est un enseignant, limiter aux matières qui lui sont affectées
+      if (req.user && req.user.role === 'ENSEIGNANT') {
+        const enseignantMatiereRepository = require('../repositories/enseignantMatiereRepository');
+        const mesMatieres = await enseignantMatiereRepository.findMatieresByEnseignant(req.user.id);
+        const mesMatieresIds = mesMatieres.map(m => m.id);
+        const notes = await noteService.getAll(filter);
+        const notesFiltrees = notes.filter(n => mesMatieresIds.includes(n.id_matiere));
+        return res.json({
+          success: true,
+          data: notesFiltrees,
+          total: notesFiltrees.length
+        });
+      }
+
+      const notes = await noteService.getAll(filter);
+      res.json({
+        success: true,
+        data: notes,
+        total: notes.length
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
    * POST /api/notes
    * Enregistrer une nouvelle note
    */

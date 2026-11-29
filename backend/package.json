@@ -8,7 +8,8 @@
     "dev": "node server.js",
     "init-db": "node src/scripts/seedDatabase.js",
     "seed": "node src/scripts/seedDatabase.js",
-    "test": "jest --forceExit --detectOpenHandles"
+    "test": "jest --forceExit --detectOpenHandles",
+    "test:real": "node src/scripts/testReelMySQL.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

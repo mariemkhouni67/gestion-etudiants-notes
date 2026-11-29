@@ -7,6 +7,7 @@
     "start": "npm --prefix backend start",
     "test": "npm --prefix backend test",
     "init-db": "npm --prefix backend run init-db",
-    "seed": "npm --prefix backend run seed"
+    "seed": "npm --prefix backend run seed",
+    "test:real": "npm --prefix backend run test:real"
   }
 }

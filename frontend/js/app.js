@@ -13,7 +13,10 @@ const appState = {
   currentUser: null,
   activePage: 'dashboard',
   etudiants: [],
+  selectedClasse: '',
+  classeEtudiants: [],
   matieres: [],
+  notes: [],
   classes: new Set(),
   theme: localStorage.getItem('app_theme') || 'dark',
   pendingDeleteAction: null
@@ -396,38 +399,120 @@ function renderRecentEtudiants(etudiants) {
 }
 
 // ============================================================
-// MODULE ÉTUDIANTS (Module 1)
+// MODULE ÉTUDIANTS PAR CLASSE (Module 1)
 // ============================================================
 
 async function loadEtudiants() {
+  const selectFilter = document.getElementById('filterClasseEtudiant');
+  const searchInput = document.getElementById('searchEtudiant');
+  const banner = document.getElementById('classeInfoBanner');
   const tbody = document.getElementById('etudiantsTableBody');
-  tbody.innerHTML = `<tr><td colspan="6" class="loading"><div class="spinner"></div> Chargement des étudiants...</td></tr>`;
+
+  // Si aucune classe n'est sélectionnée, inviter l'utilisateur
+  if (!appState.selectedClasse) {
+    if (searchInput) {
+      searchInput.disabled = true;
+      searchInput.value = '';
+    }
+    if (banner) banner.style.display = 'none';
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="icon">🏫</div><h3>Veuillez sélectionner une classe</h3><p>Choisissez une classe dans la liste déroulante ci-dessus pour afficher uniquement les étudiants de cette classe.</p></div></td></tr>`;
+    }
+  }
 
   try {
-    const res = await etudiantsAPI.getAll();
-    appState.etudiants = res.data;
+    // 1. Récupérer dynamiquement les classes depuis MySQL
+    const resClasses = await etudiantsAPI.getClasses();
+    const classes = resClasses.data || [];
+    appState.classes = new Set(classes);
 
-    // Extraire les classes uniques pour le filtre
-    appState.classes = new Set(appState.etudiants.map(e => e.classe).filter(Boolean));
-    const selectFilter = document.getElementById('filterClasseEtudiant');
+    // Mettre à jour la liste déroulante des classes
     if (selectFilter) {
-      selectFilter.innerHTML = '<option value="">Toutes les classes</option>' +
-        Array.from(appState.classes).map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      const currentVal = appState.selectedClasse || '';
+      selectFilter.innerHTML = '<option value="">— Sélectionner une classe —</option>' +
+        classes.map(c => `<option value="${escapeHtml(c)}" ${c === currentVal ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
     }
 
-    renderEtudiants(appState.etudiants);
+    // Mettre à jour le datalist pour les modales d'ajout
+    const datalist = document.getElementById('classesDatalist');
+    if (datalist) {
+      datalist.innerHTML = classes.map(c => `<option value="${escapeHtml(c)}">`).join('');
+    }
+
+    // 2. Si une classe est déjà sélectionnée, charger ses étudiants
+    if (appState.selectedClasse) {
+      await loadEtudiantsDeClasse(appState.selectedClasse);
+    }
   } catch (error) {
-    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="icon">❌</div><p>${error.message}</p></div></td></tr>`;
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="icon">❌</div><p>${escapeHtml(error.message)}</p></div></td></tr>`;
+    }
+  }
+}
+
+async function loadEtudiantsDeClasse(classe) {
+  const tbody = document.getElementById('etudiantsTableBody');
+  const searchInput = document.getElementById('searchEtudiant');
+  const banner = document.getElementById('classeInfoBanner');
+  const bannerTitle = document.getElementById('currentClasseTitle');
+  const bannerBadge = document.getElementById('currentClasseCountBadge');
+
+  if (!classe) {
+    appState.selectedClasse = '';
+    appState.classeEtudiants = [];
+    if (searchInput) {
+      searchInput.disabled = true;
+      searchInput.value = '';
+    }
+    if (banner) banner.style.display = 'none';
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="icon">🏫</div><h3>Veuillez sélectionner une classe</h3><p>Choisissez une classe dans la liste déroulante ci-dessus pour afficher uniquement les étudiants de cette classe.</p></div></td></tr>`;
+    }
+    return;
+  }
+
+  appState.selectedClasse = classe;
+  if (searchInput) searchInput.disabled = false;
+  if (tbody) {
+    tbody.innerHTML = `<tr><td colspan="6" class="loading"><div class="spinner"></div> Chargement des étudiants de la classe ${escapeHtml(classe)}...</td></tr>`;
+  }
+
+  try {
+    const res = await etudiantsAPI.getByClasse(classe);
+    appState.classeEtudiants = res.data || [];
+
+    if (banner) banner.style.display = 'flex';
+    if (bannerTitle) bannerTitle.textContent = classe;
+    if (bannerBadge) bannerBadge.textContent = `${appState.classeEtudiants.length} étudiant(s)`;
+
+    renderEtudiants(appState.classeEtudiants);
+  } catch (error) {
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="icon">❌</div><p>${escapeHtml(error.message)}</p></div></td></tr>`;
+    }
   }
 }
 
 function renderEtudiants(etudiants) {
   const tbody = document.getElementById('etudiantsTableBody');
+  if (!tbody) return;
+
   const user = appState.currentUser;
   const isAdmin = user && user.role === 'ADMIN';
 
   if (!etudiants || etudiants.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="icon">👩‍🎓</div><h3>Aucun étudiant trouvé</h3></div></td></tr>`;
+    const classeName = appState.selectedClasse || 'cette classe';
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6">
+          <div class="empty-state">
+            <div class="icon">ℹ️</div>
+            <h3>Aucun étudiant dans cette classe</h3>
+            <p>La classe <strong>${escapeHtml(classeName)}</strong> ne contient aucun étudiant pour le moment.</p>
+          </div>
+        </td>
+      </tr>
+    `;
     return;
   }
 
@@ -436,8 +521,8 @@ function renderEtudiants(etudiants) {
       <td><strong>#${e.id}</strong></td>
       <td><strong>${escapeHtml(e.nom)}</strong></td>
       <td>${escapeHtml(e.prenom)}</td>
-      <td><span class="badge badge-classe">${escapeHtml(e.classe)}</span></td>
       <td style="color: var(--text-muted); font-size: 0.85rem;">${escapeHtml(e.email)}</td>
+      <td><span class="badge badge-classe">${escapeHtml(e.classe)}</span></td>
       <td>
         <div class="actions">
           <button class="btn-icon" onclick="consulterBulletinEtudiant(${e.id})" title="Voir le bulletin">📊</button>
@@ -452,17 +537,36 @@ function renderEtudiants(etudiants) {
 }
 
 function filterEtudiants() {
-  const query = (document.getElementById('searchEtudiant').value || '').toLowerCase();
-  const classe = document.getElementById('filterClasseEtudiant').value;
+  const searchInput = document.getElementById('searchEtudiant');
+  const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
+  if (!appState.classeEtudiants) return;
 
-  const filtered = appState.etudiants.filter(e => {
-    const matchQuery = e.nom.toLowerCase().includes(query) ||
-      e.prenom.toLowerCase().includes(query) ||
-      e.email.toLowerCase().includes(query) ||
-      e.classe.toLowerCase().includes(query);
-    const matchClasse = !classe || e.classe === classe;
-    return matchQuery && matchClasse;
+  if (!query) {
+    renderEtudiants(appState.classeEtudiants);
+    return;
+  }
+
+  const filtered = appState.classeEtudiants.filter(e => {
+    return (e.nom && e.nom.toLowerCase().includes(query)) ||
+      (e.prenom && e.prenom.toLowerCase().includes(query)) ||
+      (e.email && e.email.toLowerCase().includes(query));
   });
+
+  const tbody = document.getElementById('etudiantsTableBody');
+  if (filtered.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6">
+          <div class="empty-state">
+            <div class="icon">🔍</div>
+            <h3>Aucun résultat trouvé</h3>
+            <p>Aucun étudiant ne correspond à « ${escapeHtml(query)} » dans la classe <strong>${escapeHtml(appState.selectedClasse)}</strong>.</p>
+          </div>
+        </td>
+      </tr>
+    `;
+    return;
+  }
 
   renderEtudiants(filtered);
 }
@@ -470,7 +574,10 @@ function filterEtudiants() {
 function openAddEtudiant() {
   document.getElementById('etudiantId').value = '';
   document.getElementById('formEtudiant').reset();
-  document.getElementById('modalEtudiantTitle').textContent = '➕ Ajouter un nouvel étudiant';
+  if (appState.selectedClasse) {
+    document.getElementById('etudiantClasse').value = appState.selectedClasse;
+  }
+  document.getElementById('modalEtudiantTitle').textContent = '➕ Ajouter un étudiant';
   document.getElementById('submitEtudiant').textContent = 'Enregistrer';
   openModal('modalEtudiant');
 }
@@ -503,27 +610,43 @@ async function handleEtudiantSubmit(e) {
     email: document.getElementById('etudiantEmail').value.trim()
   };
 
+  // Validation des champs obligatoires
+  if (!data.nom || !data.prenom || !data.classe || !data.email) {
+    showToast('Tous les champs sont obligatoires.', 'error');
+    return;
+  }
+
+  // Validation du format de l'email
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(data.email)) {
+    showToast('Veuillez saisir une adresse email valide.', 'error');
+    return;
+  }
+
   try {
     if (id) {
       await etudiantsAPI.update(id, data);
-      showToast('Étudiant modifié avec succès !', 'success');
+      showToast('Étudiant modifié avec succès dans la base MySQL ! ✅', 'success');
     } else {
       await etudiantsAPI.create(data);
-      showToast('Étudiant ajouté avec succès !', 'success');
+      showToast('Étudiant enregistré avec succès dans la table MySQL etudiants ! ✅', 'success');
     }
     closeModal('modalEtudiant');
-    loadEtudiants();
+
+    // Mettre à jour automatiquement la classe sélectionnée vers celle de l'étudiant
+    appState.selectedClasse = data.classe;
+    await loadEtudiants();
   } catch (error) {
     showToast(error.message, 'error');
   }
 }
 
 function confirmDeleteEtudiant(id, name) {
-  showConfirmModal('Supprimer cet étudiant ?', `Attention : La suppression de "${name}" effacera également toutes ses notes enregistrées (CASCADE).`, async () => {
+  showConfirmModal('Supprimer cet étudiant ?', `Confirmez-vous la suppression de l'étudiant "${name}" ? Ses notes associées seront supprimées automatiquement (CASCADE).`, async () => {
     try {
       await etudiantsAPI.delete(id);
-      showToast(`Étudiant "${name}" supprimé avec succès.`, 'success');
-      loadEtudiants();
+      showToast(`Étudiant "${name}" supprimé de MySQL avec succès.`, 'success');
+      await loadEtudiants();
     } catch (error) {
       showToast(error.message, 'error');
     }
@@ -638,40 +761,55 @@ function confirmDeleteMatiere(id, intitule) {
 // ============================================================
 
 async function loadNotesPage() {
-  await loadSelectOptions();
-  await loadRecentNotesTable();
+  await loadNotesClassesAndMatieres();
+  await loadAllNotesTable();
 }
 
-async function loadSelectOptions() {
+async function loadNotesClassesAndMatieres() {
   try {
-    // 1. Charger les étudiants
-    const resEtudiants = await etudiantsAPI.getAll();
-    const etudiants = resEtudiants.data;
+    // 1. Récupérer les classes distinctes depuis MySQL
+    const resClasses = await etudiantsAPI.getClasses();
+    const classes = resClasses.data || [];
 
-    const selectNoteEtudiant = document.getElementById('noteEtudiant');
-    const selectResEtudiant = document.getElementById('resultatEtudiant');
+    const selectNoteClasse = document.getElementById('noteClasse');
+    const selectFilterClasse = document.getElementById('filterClasseNotesTable');
 
-    if (selectNoteEtudiant) {
-      selectNoteEtudiant.innerHTML = '<option value="">— Choisir un étudiant —</option>' +
-        etudiants.map(e => `<option value="${e.id}">${e.nom} ${e.prenom} (${e.classe})</option>`).join('');
+    if (selectNoteClasse) {
+      selectNoteClasse.innerHTML = '<option value="">— Sélectionner une classe —</option>' +
+        classes.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
     }
 
+    if (selectFilterClasse) {
+      const cur = selectFilterClasse.value || '';
+      selectFilterClasse.innerHTML = '<option value="">Toutes les classes</option>' +
+        classes.map(c => `<option value="${escapeHtml(c)}" ${c === cur ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+    }
+
+    // Réinitialiser le select étudiant
+    const selectNoteEtudiant = document.getElementById('noteEtudiant');
+    if (selectNoteEtudiant) {
+      selectNoteEtudiant.innerHTML = '<option value="">— Veuillez d\'abord choisir une classe —</option>';
+      selectNoteEtudiant.disabled = true;
+    }
+
+    // 2. Charger les étudiants pour la section Résultats
+    const resEtudiants = await etudiantsAPI.getAll();
+    const selectResEtudiant = document.getElementById('resultatEtudiant');
     if (selectResEtudiant) {
       selectResEtudiant.innerHTML = '<option value="">— Choisir un étudiant —</option>' +
-        etudiants.map(e => `<option value="${e.id}">${e.nom} ${e.prenom} — ${e.classe}</option>`).join('');
+        (resEtudiants.data || []).map(e => `<option value="${e.id}">${escapeHtml(e.nom)} ${escapeHtml(e.prenom)} (${escapeHtml(e.classe)})</option>`).join('');
     }
 
-    // 2. Charger les matières autorisées pour cet utilisateur
+    // 3. Charger les matières autorisées pour l'utilisateur
     const user = appState.currentUser;
     let matieres = [];
 
     if (user && user.role === 'ENSEIGNANT') {
-      // Pour l'enseignant : seulement ses matières attribuées !
       const resAff = await affectationsAPI.getAll();
-      matieres = resAff.data;
+      matieres = resAff.data || [];
     } else {
       const resMat = await matieresAPI.getAll();
-      matieres = resMat.data;
+      matieres = resMat.data || [];
     }
 
     const selectNoteMatiere = document.getElementById('noteMatiere');
@@ -680,24 +818,69 @@ async function loadSelectOptions() {
         selectNoteMatiere.innerHTML = '<option value="">⚠️ Aucune matière ne vous est affectée</option>';
       } else {
         selectNoteMatiere.innerHTML = '<option value="">— Choisir une matière —</option>' +
-          matieres.map(m => `<option value="${m.id}">${m.intitule} (Coeff. ${m.coefficient})</option>`).join('');
+          matieres.map(m => `<option value="${m.id}">${escapeHtml(m.intitule)} (Coeff. ${parseFloat(m.coefficient).toFixed(2)})</option>`).join('');
       }
     }
   } catch (error) {
-    console.error('Erreur chargement sélecteurs:', error);
+    console.error('Erreur chargement sélecteurs notes:', error);
   }
 }
 
-async function loadRecentNotesTable() {
+async function onNoteClasseChange() {
+  const classeSelect = document.getElementById('noteClasse');
+  const classe = classeSelect ? classeSelect.value : '';
+  const selectEtudiant = document.getElementById('noteEtudiant');
+  if (!selectEtudiant) return;
+
+  if (!classe) {
+    selectEtudiant.innerHTML = '<option value="">— Veuillez d\'abord choisir une classe —</option>';
+    selectEtudiant.disabled = true;
+    return;
+  }
+
+  selectEtudiant.disabled = true;
+  selectEtudiant.innerHTML = '<option value="">Chargement des étudiants...</option>';
+
+  try {
+    const res = await etudiantsAPI.getByClasse(classe);
+    const etudiants = res.data || [];
+
+    if (etudiants.length === 0) {
+      selectEtudiant.innerHTML = '<option value="">⚠️ Aucun étudiant dans cette classe</option>';
+      selectEtudiant.disabled = true;
+    } else {
+      selectEtudiant.innerHTML = '<option value="">— Choisir un étudiant —</option>' +
+        etudiants.map(e => `<option value="${e.id}">${escapeHtml(e.nom)} ${escapeHtml(e.prenom)}</option>`).join('');
+      selectEtudiant.disabled = false;
+    }
+  } catch (error) {
+    selectEtudiant.innerHTML = '<option value="">Erreur chargement étudiants</option>';
+    showToast(error.message, 'error');
+  }
+}
+
+async function loadAllNotesTable() {
   const tbody = document.getElementById('tableNotesRecentesBody');
   if (!tbody) return;
 
+  const selectFilterClasse = document.getElementById('filterClasseNotesTable');
+  const classeFilter = selectFilterClasse ? selectFilterClasse.value : '';
+
+  tbody.innerHTML = `<tr><td colspan="7" class="loading"><div class="spinner"></div> Chargement des notes depuis MySQL...</td></tr>`;
+
   try {
-    const res = await dashboardAPI.getAdvancedStats();
-    const notes = res.data.recentNotes || res.data.dernieresNotes || [];
+    const params = {};
+    if (classeFilter) params.classe = classeFilter;
+
+    const res = await notesAPI.getAll(params);
+    const notes = res.data || [];
+    appState.notes = notes;
+
+    const user = appState.currentUser;
+    const canManageNotes = user && (user.role === 'ADMIN' || user.role === 'ENSEIGNANT');
 
     if (notes.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-dim);">Aucune note saisie récemment</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-dim); padding: 1.5rem;">Aucune note enregistrée${classeFilter ? ' pour la classe ' + escapeHtml(classeFilter) : ''}.</td></tr>`;
       return;
     }
 
@@ -706,15 +889,25 @@ async function loadRecentNotesTable() {
       const noteClass = val >= 14 ? 'good' : (val >= 10 ? 'average' : 'poor');
       return `
         <tr>
-          <td><strong>${escapeHtml(n.etudiant_nom || n.nom || '')} ${escapeHtml(n.etudiant_prenom || n.prenom || '')}</strong></td>
-          <td>${escapeHtml(n.matiere_intitule || n.matiere || '')}</td>
-          <td><span class="badge badge-type-${(n.type || '').toLowerCase()}">${n.type}</span></td>
+          <td><strong>#${n.id}</strong></td>
+          <td><strong>${escapeHtml(n.etudiant_nom || '')} ${escapeHtml(n.etudiant_prenom || '')}</strong></td>
+          <td><span class="badge badge-classe">${escapeHtml(n.etudiant_classe || '')}</span></td>
+          <td>${escapeHtml(n.matiere_intitule || '')}</td>
+          <td><span class="badge badge-type-${(n.type || '').toLowerCase()}">${escapeHtml(n.type)}</span></td>
           <td><span class="note-badge ${noteClass}">${val.toFixed(2)}/20</span></td>
+          <td>
+            <div class="actions">
+              ${canManageNotes ? `
+                <button class="btn-icon edit" onclick="openEditNoteModal(${n.id})" title="Modifier la note">✏️</button>
+                ${user.role === 'ADMIN' ? `<button class="btn-icon delete" onclick="confirmDeleteNote(${n.id})" title="Supprimer la note">🗑️</button>` : ''}
+              ` : '<span style="color: var(--text-dim); font-size: 0.8rem;">Lecture seule</span>'}
+            </div>
+          </td>
         </tr>
       `;
     }).join('');
   } catch (error) {
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--danger);">Erreur chargement</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--danger);">Erreur lors du chargement des notes : ${escapeHtml(error.message)}</td></tr>`;
   }
 }
 
@@ -723,15 +916,23 @@ async function handleNoteSubmit(e) {
   const idEtudiant = parseInt(document.getElementById('noteEtudiant').value);
   const idMatiere = parseInt(document.getElementById('noteMatiere').value);
   const type = document.getElementById('noteType').value;
-  const valeur = parseFloat(document.getElementById('noteValeur').value);
+  const valeurInput = document.getElementById('noteValeur').value;
+  const valeur = parseFloat(valeurInput);
 
-  if (!idEtudiant || !idMatiere || !type || isNaN(valeur)) {
-    showToast('Veuillez remplir tous les champs obligatoires.', 'error');
+  if (!idEtudiant) {
+    showToast('Veuillez sélectionner un étudiant.', 'error');
     return;
   }
-
-  if (valeur < 0 || valeur > 20) {
-    showToast('La note doit être strictement comprise entre 0 et 20.', 'error');
+  if (!idMatiere) {
+    showToast('Veuillez sélectionner une matière.', 'error');
+    return;
+  }
+  if (!type) {
+    showToast('Veuillez sélectionner un type d\'évaluation (DS, EXAMEN ou TP).', 'error');
+    return;
+  }
+  if (valeurInput === '' || isNaN(valeur) || valeur < 0 || valeur > 20) {
+    showToast('La note doit être obligatoirement un nombre compris entre 0 et 20.', 'error');
     return;
   }
 
@@ -743,12 +944,62 @@ async function handleNoteSubmit(e) {
       valeur
     });
 
-    showToast('Note enregistrée avec succès dans la base MySQL ! ✅', 'success');
-    document.getElementById('formNote').reset();
-    await loadRecentNotesTable();
+    showToast('Note enregistrée avec succès dans la table MySQL notes ! ✅', 'success');
+    document.getElementById('noteValeur').value = '';
+    await loadAllNotesTable();
   } catch (error) {
     showToast(error.message, 'error');
   }
+}
+
+async function openEditNoteModal(id) {
+  try {
+    const res = await notesAPI.getById(id);
+    const n = res.data;
+    document.getElementById('editNoteId').value = n.id;
+    document.getElementById('editNoteEtudiant').value = `${n.etudiant_nom || ''} ${n.etudiant_prenom || ''} (${n.etudiant_classe || n.classe || ''})`;
+    document.getElementById('editNoteMatiere').value = n.matiere_intitule || n.matiere || '';
+    document.getElementById('editNoteType').value = n.type || 'DS';
+    document.getElementById('editNoteValeur').value = parseFloat(n.valeur);
+
+    openModal('modalEditNote');
+  } catch (error) {
+    showToast(error.message, 'error');
+  }
+}
+
+async function handleEditNoteSubmit(e) {
+  e.preventDefault();
+  const id = document.getElementById('editNoteId').value;
+  const type = document.getElementById('editNoteType').value;
+  const valeurInput = document.getElementById('editNoteValeur').value;
+  const valeur = parseFloat(valeurInput);
+
+  if (valeurInput === '' || isNaN(valeur) || valeur < 0 || valeur > 20) {
+    showToast('La note doit être comprise entre 0 et 20.', 'error');
+    return;
+  }
+
+  try {
+    await notesAPI.update(id, { type, valeur });
+    showToast('Note modifiée avec succès dans la base MySQL ! ✅', 'success');
+    closeModal('modalEditNote');
+    await loadAllNotesTable();
+  } catch (error) {
+    showToast(error.message, 'error');
+  }
+}
+
+function confirmDeleteNote(id) {
+  showConfirmModal('Supprimer cette note ?', `Confirmez-vous la suppression définitive de la note #${id} dans MySQL ?`, async () => {
+    try {
+      await notesAPI.delete(id);
+      showToast('Note supprimée de la base MySQL avec succès ! ✅', 'success');
+      await loadAllNotesTable();
+    } catch (error) {
+      showToast(error.message, 'error');
+    }
+  });
 }
 
 // ============================================================
@@ -1391,6 +1642,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Saisie Note & Affectation
   document.getElementById('formNote').addEventListener('submit', handleNoteSubmit);
+  const noteClasseSelect = document.getElementById('noteClasse');
+  if (noteClasseSelect) noteClasseSelect.addEventListener('change', onNoteClasseChange);
+  const filterNotesSelect = document.getElementById('filterClasseNotesTable');
+  if (filterNotesSelect) filterNotesSelect.addEventListener('change', loadAllNotesTable);
+
+  // Modal Modifier Note
+  const formEditNote = document.getElementById('formEditNote');
+  if (formEditNote) formEditNote.addEventListener('submit', handleEditNoteSubmit);
+  const closeEditNote = document.getElementById('closeModalEditNote');
+  if (closeEditNote) closeEditNote.addEventListener('click', () => closeModal('modalEditNote'));
+  const cancelEditNote = document.getElementById('cancelEditNote');
+  if (cancelEditNote) cancelEditNote.addEventListener('click', () => closeModal('modalEditNote'));
+
   const formAffectation = document.getElementById('formAffectation');
   if (formAffectation) formAffectation.addEventListener('submit', handleAffectationSubmit);
 
@@ -1398,9 +1662,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('formMonProfil').addEventListener('submit', handleProfileSubmit);
   document.getElementById('formChangePassword').addEventListener('submit', handleChangePasswordSubmit);
 
-  // Recherche & Filtres
-  document.getElementById('searchEtudiant').addEventListener('input', filterEtudiants);
-  document.getElementById('filterClasseEtudiant').addEventListener('change', filterEtudiants);
+  // Recherche & Filtres Étudiants
+  const searchEtudiantInput = document.getElementById('searchEtudiant');
+  if (searchEtudiantInput) searchEtudiantInput.addEventListener('input', filterEtudiants);
+
+  const filterClasseSelect = document.getElementById('filterClasseEtudiant');
+  if (filterClasseSelect) {
+    filterClasseSelect.addEventListener('change', (e) => {
+      loadEtudiantsDeClasse(e.target.value);
+    });
+  }
+
   document.getElementById('btnVoirResultats').addEventListener('click', voirResultats);
 
   // Modal Confirmation

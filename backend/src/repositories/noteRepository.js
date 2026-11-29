@@ -11,6 +11,39 @@ const { pool } = require('../config/database');
 const noteRepository = {
 
   /**
+   * Récupérer toutes les notes avec détails étudiant et matière
+   * @param {Object} filter - Filtres optionnels (classe, id_matiere, id_etudiant)
+   * @returns {Array} Liste des notes
+   */
+  async findAll(filter = {}) {
+    let query = `
+      SELECT n.id, n.id_etudiant, n.id_matiere, n.valeur, n.type, n.created_at,
+             e.nom AS etudiant_nom, e.prenom AS etudiant_prenom, e.classe AS etudiant_classe, e.email AS etudiant_email,
+             m.intitule AS matiere_intitule, m.coefficient AS matiere_coefficient
+      FROM notes n
+      JOIN etudiants e ON n.id_etudiant = e.id
+      JOIN matieres m ON n.id_matiere = m.id
+      WHERE 1=1
+    `;
+    const params = [];
+    if (filter.classe) {
+      query += ' AND e.classe = ?';
+      params.push(filter.classe);
+    }
+    if (filter.id_matiere) {
+      query += ' AND n.id_matiere = ?';
+      params.push(filter.id_matiere);
+    }
+    if (filter.id_etudiant) {
+      query += ' AND n.id_etudiant = ?';
+      params.push(filter.id_etudiant);
+    }
+    query += ' ORDER BY n.id DESC';
+    const [rows] = await pool.execute(query, params);
+    return rows;
+  },
+
+  /**
    * Ajouter une nouvelle note
    * @param {Object} note - Les données de la note
    * @returns {Object} La note créée avec son ID
